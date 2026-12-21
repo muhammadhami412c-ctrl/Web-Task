@@ -1,17 +1,27 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { DEMO_USER } from '../../data/siteData';
 
 function LoginForm() {
-  const { currentUser, isAuthenticated, loginUser, logoutUser } = useAuth();
+  const { currentUser, isAuthenticated, loading, loginUser, logoutUser } = useAuth();
   const navigate = useNavigate();
+  const redirectTimerRef = useRef(null);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [alert, setAlert] = useState(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   const validate = () => {
     const errors = {};
@@ -24,17 +34,21 @@ function LoginForm() {
     return errors;
   };
 
-  const handleFillDemo = () => {
-    setEmail(DEMO_USER.email);
-    setPassword(DEMO_USER.password);
-    setFieldErrors({});
-    setAlert({
-      type: 'info',
-      message: `Demo credentials filled for ${DEMO_USER.name}. Click Sign In to continue.`,
-    });
+  const handleSignOut = async () => {
+    setIsSigningOut(true);
+    setAlert(null);
+    const result = await logoutUser();
+    setIsSigningOut(false);
+
+    if (!result.ok) {
+      setAlert({ type: 'error', message: result.error });
+      return;
+    }
+
+    setAlert({ type: 'info', message: 'You have been signed out of Firebase.' });
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const errors = validate();
     if (Object.keys(errors).length > 0) {
@@ -43,18 +57,23 @@ function LoginForm() {
       return;
     }
 
-    const result = loginUser({ email, password });
+    setFieldErrors({});
+    setAlert(null);
+    setIsSubmitting(true);
+
+    const result = await loginUser({ email, password });
+    setIsSubmitting(false);
+
     if (!result.ok) {
       setAlert({ type: 'error', message: result.error });
       return;
     }
 
-    setFieldErrors({});
     setAlert({
       type: 'success',
       message: `Signed in as ${result.user.name}. Redirecting to Home...`,
     });
-    setTimeout(() => {
+    redirectTimerRef.current = setTimeout(() => {
       navigate('/');
     }, 600);
   };
@@ -65,17 +84,17 @@ function LoginForm() {
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <div className="text-center">
             <span className="inline-flex rounded-full bg-primary-50 px-3 py-1 text-xs font-semibold text-primary-700">
-              Account Access
+              Firebase Authentication
             </span>
             <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-              Sign in to WebTech Studio
+              Sign in to WebTask Studio
             </h1>
             <p className="mt-2 text-sm text-slate-600">
-              Use your registered account or fill the demo credentials with one click.
+              Sign in with your Firebase email and password to access your account session.
             </p>
           </div>
 
-          {isAuthenticated && currentUser && (
+          {!loading && isAuthenticated && currentUser && (
             <div className="mt-6 rounded-2xl border border-primary-200 bg-primary-50 p-4 text-sm text-primary-950">
               <p className="font-semibold">Currently signed in as {currentUser.name}</p>
               <p className="mt-0.5 text-xs text-primary-800">{currentUser.email}</p>
@@ -88,10 +107,11 @@ function LoginForm() {
                 </Link>
                 <button
                   type="button"
-                  onClick={logoutUser}
-                  className="rounded-lg border border-primary-300 bg-white px-3 py-1.5 text-xs font-semibold text-primary-800 hover:bg-primary-100"
+                  onClick={handleSignOut}
+                  disabled={isSigningOut}
+                  className="rounded-lg border border-primary-300 bg-white px-3 py-1.5 text-xs font-semibold text-primary-800 hover:bg-primary-100 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Sign Out
+                  {isSigningOut ? 'Signing Out...' : 'Sign Out'}
                 </button>
               </div>
             </div>
@@ -112,16 +132,6 @@ function LoginForm() {
             </div>
           )}
 
-          <div className="mt-5">
-            <button
-              type="button"
-              onClick={handleFillDemo}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-primary-300 bg-primary-50 px-4 py-2.5 text-sm font-semibold text-primary-800 transition-colors hover:bg-primary-100"
-            >
-              <span>Fill Demo User ({DEMO_USER.email})</span>
-            </button>
-          </div>
-
           <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
             <div>
               <label htmlFor="login-email" className="block text-sm font-medium text-slate-700">
@@ -131,13 +141,14 @@ function LoginForm() {
                 id="login-email"
                 type="email"
                 autoComplete="email"
+                disabled={isSubmitting}
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
                   if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: '' }));
                 }}
-                placeholder="alex@webtech.dev"
-                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-200"
+                placeholder="you@example.com"
+                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-200 disabled:bg-slate-50"
               />
               {fieldErrors.email && (
                 <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.email}</p>
@@ -153,13 +164,14 @@ function LoginForm() {
                   id="login-password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
+                  disabled={isSubmitting}
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);
                     if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: '' }));
                   }}
                   placeholder="Enter your password"
-                  className="w-full rounded-xl border border-slate-300 py-2.5 pl-3.5 pr-16 text-sm text-slate-900 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-200"
+                  className="w-full rounded-xl border border-slate-300 py-2.5 pl-3.5 pr-16 text-sm text-slate-900 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-200 disabled:bg-slate-50"
                 />
                 <button
                   type="button"
@@ -177,14 +189,15 @@ function LoginForm() {
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-primary-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-800"
+              disabled={isSubmitting}
+              className="w-full rounded-xl bg-primary-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Sign In
+              {isSubmitting ? 'Signing In...' : 'Sign In'}
             </button>
           </form>
 
           <p className="mt-6 text-center text-sm text-slate-600">
-            New to WebTech Studio?{' '}
+            New to WebTask Studio?{' '}
             <Link to="/register" className="font-semibold text-primary-700 hover:underline">
               Create an account
             </Link>

@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
 function RegisterForm() {
   const { registerUser } = useAuth();
   const navigate = useNavigate();
+  const redirectTimerRef = useRef(null);
 
   const [form, setForm] = useState({
     name: '',
@@ -15,6 +16,15 @@ function RegisterForm() {
   });
   const [errors, setErrors] = useState({});
   const [alert, setAlert] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   const validate = () => {
     const nextErrors = {};
@@ -44,7 +54,7 @@ function RegisterForm() {
     }
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) {
@@ -53,23 +63,28 @@ function RegisterForm() {
       return;
     }
 
-    const result = registerUser({
+    setErrors({});
+    setAlert(null);
+    setIsSubmitting(true);
+
+    const result = await registerUser({
       name: form.name,
       email: form.email,
       password: form.password,
     });
+
+    setIsSubmitting(false);
 
     if (!result.ok) {
       setAlert({ type: 'error', message: result.error });
       return;
     }
 
-    setErrors({});
     setAlert({
       type: 'success',
       message: `Account created for ${result.user.name}! Redirecting to Home...`,
     });
-    setTimeout(() => {
+    redirectTimerRef.current = setTimeout(() => {
       navigate('/');
     }, 600);
   };
@@ -80,13 +95,13 @@ function RegisterForm() {
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <div className="text-center">
             <span className="inline-flex rounded-full bg-primary-50 px-3 py-1 text-xs font-semibold text-primary-700">
-              Create Account
+              Firebase Authentication
             </span>
             <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-              Join WebTech Studio
+              Join WebTask Studio
             </h1>
             <p className="mt-2 text-sm text-slate-600">
-              Register locally with duplicate-email protection and instant session persistence.
+              Create your account securely with Firebase Email &amp; Password authentication.
             </p>
           </div>
 
@@ -112,10 +127,11 @@ function RegisterForm() {
                 id="register-name"
                 type="text"
                 autoComplete="name"
+                disabled={isSubmitting}
                 value={form.name}
                 onChange={updateField('name')}
                 placeholder="Jordan Lee"
-                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-200"
+                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-200 disabled:bg-slate-50"
               />
               {errors.name && <p className="mt-1 text-xs font-medium text-rose-600">{errors.name}</p>}
             </div>
@@ -128,10 +144,11 @@ function RegisterForm() {
                 id="register-email"
                 type="email"
                 autoComplete="email"
+                disabled={isSubmitting}
                 value={form.email}
                 onChange={updateField('email')}
                 placeholder="jordan@example.com"
-                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-200"
+                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-200 disabled:bg-slate-50"
               />
               {errors.email && <p className="mt-1 text-xs font-medium text-rose-600">{errors.email}</p>}
             </div>
@@ -144,10 +161,11 @@ function RegisterForm() {
                 id="register-password"
                 type="password"
                 autoComplete="new-password"
+                disabled={isSubmitting}
                 value={form.password}
                 onChange={updateField('password')}
                 placeholder="Minimum 6 characters"
-                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-200"
+                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-200 disabled:bg-slate-50"
               />
               {errors.password && (
                 <p className="mt-1 text-xs font-medium text-rose-600">{errors.password}</p>
@@ -162,10 +180,11 @@ function RegisterForm() {
                 id="register-confirm"
                 type="password"
                 autoComplete="new-password"
+                disabled={isSubmitting}
                 value={form.confirmPassword}
                 onChange={updateField('confirmPassword')}
                 placeholder="Re-enter password"
-                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-200"
+                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-200 disabled:bg-slate-50"
               />
               {errors.confirmPassword && (
                 <p className="mt-1 text-xs font-medium text-rose-600">{errors.confirmPassword}</p>
@@ -177,11 +196,12 @@ function RegisterForm() {
                 <input
                   id="register-terms"
                   type="checkbox"
+                  disabled={isSubmitting}
                   checked={form.acceptTerms}
                   onChange={updateField('acceptTerms')}
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 text-primary-700 focus:ring-primary-500"
                 />
-                <span>I agree to store my demo profile locally in this browser&apos;s storage.</span>
+                <span>I agree to create and manage my account using Firebase Authentication.</span>
               </label>
               {errors.acceptTerms && (
                 <p className="mt-1 text-xs font-medium text-rose-600">{errors.acceptTerms}</p>
@@ -190,9 +210,10 @@ function RegisterForm() {
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-primary-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-800"
+              disabled={isSubmitting}
+              className="w-full rounded-xl bg-primary-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Create Account
+              {isSubmitting ? 'Creating Account...' : 'Create Account'}
             </button>
           </form>
 

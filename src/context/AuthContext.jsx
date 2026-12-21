@@ -1,64 +1,82 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { DEMO_USER } from '../data/siteData';
-
-const USERS_STORAGE_KEY = 'webtech_users';
-const CURRENT_USER_STORAGE_KEY = 'webtech_current_user';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+} from 'firebase/auth';
+import { auth, isFirebaseConfigured } from '../config/firebase';
 
 const AuthContext = createContext(null);
 
-function readStoredUsers() {
-  try {
-    const raw = localStorage.getItem(USERS_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    const users = Array.isArray(parsed) ? parsed : [];
-    const hasDemo = users.some(
-      (user) => user.email.toLowerCase() === DEMO_USER.email.toLowerCase(),
-    );
-    if (!hasDemo) {
-      const seeded = [DEMO_USER, ...users];
-      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(seeded));
-      return seeded;
-    }
-    return users;
-  } catch {
-    return [DEMO_USER];
-  }
+function formatFirebaseUser(firebaseUser, fallbackName = '') {
+  if (!firebaseUser) return null;
+
+  const resolvedName =
+    firebaseUser.displayName?.trim() ||
+    fallbackName.trim() ||
+    firebaseUser.email?.split('@')[0] ||
+    'User';
+
+  return {
+    id: firebaseUser.uid,
+    uid: firebaseUser.uid,
+    name: resolvedName,
+    displayName: firebaseUser.displayName || resolvedName,
+    email: firebaseUser.email || '',
+    role: 'Member',
+  };
 }
 
-function readCurrentUser() {
-  try {
-    const raw = localStorage.getItem(CURRENT_USER_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
+function getAuthErrorMessage(error) {
+  const code = error?.code || '';
+
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists. Please sign in instead.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/weak-password':
+      return 'Password is too weak. Please choose at least 6 characters.';
+    case 'auth/invalid-credential':
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+      return 'Invalid email or password. Please check your credentials and try again.';
+    case 'auth/user-disabled':
+      return 'This account has been disabled. Contact an administrator for help.';
+    case 'auth/too-many-requests':
+      return 'Too many unsuccessful attempts. Please wait a moment and try again.';
+    case 'auth/operation-not-allowed':
+      return 'Email/Password sign-in is not enabled in Firebase Console yet. Enable it under Authentication → Sign-in method.';
+    case 'auth/network-request-failed':
+      return 'Network error while contacting Firebase. Check your connection and try again.';
+    default:
+      return error?.message || 'Authentication failed. Please try again.';
   }
 }
 
 export function AuthProvider({ children }) {
-  const [users, setUsers] = useState(() => readStoredUsers());
-  const [currentUser, setCurrentUser] = useState(() => readCurrentUser());
+  const [currentUser, setCurrentUser] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
-    } catch {
-      // Ignore storage quota errors in restricted environments
-    }
-  }, [users]);
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      (firebaseUser) => {
+        setCurrentUser(formatFirebaseUser(firebaseUser));
+        setLoading(false);
+      },
+      () => {
+        setCurrentUser(null);
+        setLoading(false);
+      },
+    );
 
-  useEffect(() => {
-    try {
-      if (currentUser) {
-        localStorage.setItem(CURRENT_USER_STORAGE_KEY, JSON.stringify(currentUser));
-      } else {
-        localStorage.removeItem(CURRENT_USER_STORAGE_KEY);
-      }
-    } catch {
-      // Ignore storage quota errors in restricted environments
-    }
-  }, [currentUser]);
+    return unsubscribe;
+  }, []);
 
-  const registerUser = ({ name, email, password }) => {
+  const registerUser = async ({ name, email, password }) => {
     const trimmedName = name.trim();
     const normalizedEmail = email.trim().toLowerCase();
 
@@ -66,58 +84,59 @@ export function AuthProvider({ children }) {
       return { ok: false, error: 'All registration fields are required.' };
     }
 
-    const exists = users.some((user) => user.email.toLowerCase() === normalizedEmail);
-    if (exists) {
+    if (!isFirebaseConfigured()) {
       return {
         ok: false,
-        error: 'An account with this email already exists. Please sign in instead.',
+        error: 'Firebase is not configured. Update src/config/firebase.js with your project credentials.',
       };
     }
 
-    const newUser = {
-      id: `user-${Date.now()}`,
-      name: trimmedName,
-      email: normalizedEmail,
-      password,
-      role: 'Member',
-      createdAt: new Date().toISOString(),
-    };
+    try {
+      const credential = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
+      await updateProfile(credential.user, { displayName: trimmedName });
 
-    const nextUsers = [...users, newUser];
-    setUsers(nextUsers);
+      const sessionUser = formatFirebaseUser(credential.user, trimmedName);
+      setCurrentUser(sessionUser);
 
-    const sessionUser = {
-      id: newUser.id,
-      name: newUser.name,
-      email: newUser.email,
-      role: newUser.role,
-    };
-    setCurrentUser(sessionUser);
-
-    return { ok: true, user: sessionUser };
+      return { ok: true, user: sessionUser };
+    } catch (error) {
+      return { ok: false, error: getAuthErrorMessage(error) };
+    }
   };
 
-  const loginUser = ({ email, password }) => {
+  const loginUser = async ({ email, password }) => {
     const normalizedEmail = email.trim().toLowerCase();
-    const matched = users.find((user) => user.email.toLowerCase() === normalizedEmail);
 
-    if (!matched || matched.password !== password) {
-      return { ok: false, error: 'Invalid email or password. Try the Demo User button or register.' };
+    if (!normalizedEmail || !password) {
+      return { ok: false, error: 'Email and password are required.' };
     }
 
-    const sessionUser = {
-      id: matched.id,
-      name: matched.name,
-      email: matched.email,
-      role: matched.role || 'Member',
-    };
-    setCurrentUser(sessionUser);
+    if (!isFirebaseConfigured()) {
+      return {
+        ok: false,
+        error: 'Firebase is not configured. Update src/config/firebase.js with your project credentials.',
+      };
+    }
 
-    return { ok: true, user: sessionUser };
+    try {
+      const credential = await signInWithEmailAndPassword(auth, normalizedEmail, password);
+      const sessionUser = formatFirebaseUser(credential.user);
+      setCurrentUser(sessionUser);
+
+      return { ok: true, user: sessionUser };
+    } catch (error) {
+      return { ok: false, error: getAuthErrorMessage(error) };
+    }
   };
 
-  const logoutUser = () => {
-    setCurrentUser(null);
+  const logoutUser = async () => {
+    try {
+      await signOut(auth);
+      setCurrentUser(null);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: getAuthErrorMessage(error) };
+    }
   };
 
   return (
@@ -125,6 +144,7 @@ export function AuthProvider({ children }) {
       value={{
         currentUser,
         isAuthenticated: Boolean(currentUser),
+        loading,
         registerUser,
         loginUser,
         logoutUser,

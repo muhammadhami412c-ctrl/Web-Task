@@ -1,16 +1,18 @@
 import { useEffect } from 'react';
 import { Link, Route, Routes, useLocation } from 'react-router-dom';
-import Navbar from './components/layouts/Navbar';
-import Footer from './components/layouts/Footer';
+import Navbar from './components/Navbar';
+import Footer from './components/Footer';
 import Home from './pages/Home';
-import About from './pages/About';
-import Contact from './pages/Contact';
+import CrudManager from './pages/CrudManager';
+import ApiExplorer from './pages/ApiExplorer';
+import FirebaseForm from './pages/FirebaseForm';
+import Details from './pages/Details';
 import Login from './pages/Login';
 import Register from './pages/Register';
 
-function NotFoundPage() {
+const NotFoundPage = () => {
   useEffect(() => {
-    document.title = 'Page Not Found | WebTech Studio';
+    document.title = 'Page Not Found | WebTask Studio';
   }, []);
 
   return (
@@ -32,9 +34,9 @@ function NotFoundPage() {
       </Link>
     </section>
   );
-}
+};
 
-function App() {
+const App = () => {
   const { pathname } = useLocation();
 
   useEffect(() => {
@@ -47,8 +49,11 @@ function App() {
       <main className="flex-1">
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/about" element={<About />} />
-          <Route path="/contact" element={<Contact />} />
+          <Route path="/crud" element={<CrudManager />} />
+          <Route path="/api" element={<ApiExplorer />} />
+          <Route path="/firebase" element={<FirebaseForm />} />
+          <Route path="/details" element={<Details />} />
+          <Route path="/details/:id" element={<Details />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="*" element={<NotFoundPage />} />
@@ -57,6 +62,6 @@ function App() {
       <Footer />
     </div>
   );
-}
+};
 
 export default App;
